@@ -18,12 +18,13 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "protocol.h"
+#include "im6014_protocol.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -44,10 +45,8 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-MotorCmd_t cmd = {0};
-MotorData_t data = {0};
-HAL_StatusTypeDef tx_res;
-HAL_StatusTypeDef rx_res;
+IM6014_Cmd_t cmd = {0};
+IM6014_Fbk_t data = {0};
 
 /* USER CODE END PV */
 
@@ -68,7 +67,7 @@ void SystemClock_Config(void);
   */
 int main(void)
 {
-  
+
   /* USER CODE BEGIN 1 */
 
   /* USER CODE END 1 */
@@ -96,17 +95,11 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
 
-  cmd.id = 0;         // 如果你的电机改过 ID，换成实际 ID（不要用 15 广播）
-  cmd.mode = 1;       // 0: 停机/空闲
-  cmd.timeout = 0;    // 1开启 1s 超时保护
-  cmd.Kp = 0.0f;
-  cmd.Kd = 0.5f;
-  cmd.outputPos = 0.0f;
-  cmd.outputSpd = 2.0f;
-  cmd.outputTor = 0.0f;
+
   
   /* USER CODE END 2 */
 
@@ -114,18 +107,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    modify_data(&cmd);
-    __HAL_UART_CLEAR_FLAG(&huart2, UART_CLEAR_OREF | UART_CLEAR_FEF | UART_CLEAR_NEF | UART_CLEAR_IDLEF);
-    tx_res = HAL_UART_Transmit(&huart2, (uint8_t *)&cmd.motor_send_data, sizeof(cmd.motor_send_data), 2);
-    rx_res = HAL_UARTEx_ReceiveToIdle(&huart2,
-                                      (uint8_t *)&data.motor_recv_data.head[0],
-                                      sizeof(data.motor_recv_data) - 2,
-                                      &data.rxlen,
-                                      2);
-    extract_data(&data);
-
-    HAL_Delay(2);
-    /* USER CODE END WHILE */
+    
 
     /* USER CODE BEGIN 3 */
   }

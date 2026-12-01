@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include "gpio.h"
 
-#pragma pack(1)
+#pragma pack(1)//关闭自动填充
 /**
  * @brief 电机模式控制信息
  *
@@ -20,7 +20,7 @@
 typedef struct
 {
     uint8_t id : 4;      // 电机ID: 0,1...,13,14 15表示向所有电机广播数据(此时无返回)
-    uint8_t status : 3;  // 工作模式: 0.锁定 1.FOC闭环 2.编码器校准 3.保留
+    uint8_t status : 3;  // 工作模式: 0.锁定 1.FOC闭环 2-7.保留
     uint8_t timeout : 1; // Master->Motor: 0.禁用超时保护 1.开启 （默认1s超时） Motor->Master: 0.没有超时 1.触发超时保护(需要控制位发0清除)
 } RIS_Mode_t;            // 控制模式 1Byte
 
@@ -85,14 +85,19 @@ typedef struct
 
 } RecvData_t; // 电机返回数据     结构体大小28Byte，实际返回数据大小26Byte
 
-#pragma pack()
 
-/// @brief 电机指令结构体
+
+
+
+#pragma pack()//恢复自动填充
+
+/// @brief 电机指令结构体(用户自己填的参数)
 typedef struct
 {
     unsigned short id;      // 电机ID，15代表全部电机
     unsigned short mode;    // 0:空闲 1:FOC控制 2:电机标定
     unsigned short timeout; // Master->Motor: 0.禁用超时保护 1.开启 （默认1s超时）
+
     float outputTor;        // 电机输出端力矩(Nm)
     float outputSpd;        // 电机输出端速度(rad/s)
     float outputPos;        // 电机输出端位置(rad)
@@ -103,7 +108,7 @@ typedef struct
 
 } MotorCmd_t;
 
-/// @brief 电机反馈结构体
+/// @brief 电机反馈结构体(用户自己通过电机反馈解码后得到的参数)
 typedef struct
 {
     uint16_t rxlen;         // 从串口接收到的字节长度
