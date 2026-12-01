@@ -1,0 +1,17 @@
+{
+    "cmake.sourceDirectory": "D:/Robot_Control/Robo1/Project/Motor/Project/Motor_IM6014/Motor_IM6014/Motor_IM6014",
+    "cmake.cmakePath": "cube-cmake",
+    "cmake.configureArgs": [
+        "-DCMAKE_COMMAND=cube-cmake"
+    ],
+    "cmake.preferredGenerators": [
+        "Ninja"
+    ],
+    "stm32cube-ide-clangd.path": "cube",
+    "stm32cube-ide-clangd.arguments": [
+        "starm-clangd",
+        "--query-driver=**/arm-none-eabi-gcc*",
+        "--background-index",
+        "--header-insertion=never"
+    ]
+}
