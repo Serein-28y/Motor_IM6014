@@ -9,6 +9,7 @@
 #define IM6014_KD_SCALE  51200.0f
 #define IM6014_VOL_SCALE 2.0f
 
+/* 将 float 控制量安全限幅并转为 int16_t（超限截断，NaN 归零保护），供内部打包使用 */
 static int16_t Float_To_I16_Clamped(float val, int16_t min_i16, int16_t max_i16)
 {
     if (val >= (float)max_i16)
@@ -25,7 +26,7 @@ static int16_t Float_To_I16_Clamped(float val, int16_t min_i16, int16_t max_i16)
     }
     return (int16_t)val;
 }
-
+/* 将 double 位置量安全限幅并转为 int32_t（防止大数掉精度/溢出，NaN 归零保护），供内部打包使用 */
 static int32_t Double_To_I32_Clamped(double val)
 {
     if (val >= 2147483647.0)
@@ -61,7 +62,7 @@ void IM6014_Pack_Cmd(const IM6014_Cmd_t *cmd, uint8_t *tx_buf)
     frame.status  = (cmd->mode > 1U) ? 1U : cmd->mode;
     frame.timeout = (cmd->timeout > 1U) ? 1U : cmd->timeout;
     frame.res     = 0U;
-
+    /*Kp和Kd与减速比是平方关系；tor，spd，pos需要经过减速比以及单位刻度换算成转子端整数数据*/
     frame.k_pos   = Float_To_I16_Clamped(cmd->kp / ratio_sq * IM6014_KP_SCALE, 0, INT16_MAX);
     frame.k_spd   = Float_To_I16_Clamped(cmd->kd / ratio_sq * IM6014_KD_SCALE, 0, INT16_MAX);
     frame.tor_des = Float_To_I16_Clamped(cmd->output_tor / IM6014_GEAR_RATIO * IM6014_TOR_SCALE, INT16_MIN, INT16_MAX);
@@ -70,7 +71,7 @@ void IM6014_Pack_Cmd(const IM6014_Cmd_t *cmd, uint8_t *tx_buf)
 
     frame.CRC32 = IM6014_CRC32_Calc((const uint8_t *)&frame, IM6014_TX_FRAME_SIZE - 4U);
 
-    memcpy(tx_buf, &frame, IM6014_TX_FRAME_SIZE);
+    memcpy(tx_buf, &frame, IM6014_TX_FRAME_SIZE);/*将结构体按内存一一放入tx_buf中*/
 }
 
 bool IM6014_Unpack_Fbk(const uint8_t *rx_buf, uint16_t rx_len, IM6014_Fbk_t *fbk)

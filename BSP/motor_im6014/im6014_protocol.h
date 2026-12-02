@@ -15,7 +15,7 @@
 #define IM6014_PI            3.14159265358979323846f
 #define IM6014_GEAR_RATIO    (38.0f / 3.0f)
 
-#pragma pack(push, 1)
+#pragma pack(push, 1)/*允许横跨字的边界，不插入空字节与串口数据流对应*/
 
 /* 控制命令原始帧（20 字节，head 参与 CRC32） */
 typedef struct
@@ -53,7 +53,7 @@ typedef struct
     uint32_t CRC32;        /* CRC32-MPEG2（校验字节 2~21 共 20 字节） */
 } IM6014_RxFrame_t;
 
-#pragma pack(pop)
+#pragma pack(pop)/*恢复默认对齐规则*/
 
 _Static_assert(sizeof(IM6014_TxFrame_t) == IM6014_TX_FRAME_SIZE, "IM6014_TxFrame_t must be 20 bytes");
 _Static_assert(sizeof(IM6014_RxFrame_t) == IM6014_RX_FRAME_SIZE, "IM6014_RxFrame_t must be 26 bytes");
