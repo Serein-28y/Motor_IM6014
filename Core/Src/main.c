@@ -48,6 +48,14 @@
 IM6014_Cmd_t cmd = {0};
 IM6014_Fbk_t data = {0};
 
+__attribute__((section(".dma_buffer"), aligned(32))) uint8_t tx_buf[IM6014_TX_FRAME_SIZE] = {0};
+__attribute__((section(".dma_buffer"), aligned(32))) uint8_t rx_buf[IM6014_RX_FRAME_SIZE] = {0};
+
+volatile HAL_StatusTypeDef tx_res = HAL_OK;
+volatile HAL_StatusTypeDef rx_res = HAL_OK;
+volatile uint16_t rx_len_dbg = 0U;
+volatile uint32_t rx_ok_cnt = 0U;
+volatile uint32_t rx_err_cnt = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -98,16 +106,37 @@ int main(void)
   MX_DMA_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  cmd.id = 0U;
+  cmd.mode = 1U;
+  cmd.timeout = 0U;
+  cmd.output_tor = 0.0f;
+  cmd.output_spd = 3.0f;
+  cmd.output_pos = 0.0f;
+  cmd.kp = 0.0f;
+  cmd.kd = 0.5f;
 
-
-  
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    
+    if (huart2.gState == HAL_UART_STATE_READY)
+    {
+      if (huart2.RxState == HAL_UART_STATE_READY)
+      {
+        rx_res = HAL_UARTEx_ReceiveToIdle_DMA(&huart2, rx_buf, IM6014_RX_FRAME_SIZE);
+        if (rx_res == HAL_OK)
+        {
+          __HAL_DMA_DISABLE_IT(huart2.hdmarx, DMA_IT_HT);
+        }
+      }
+
+      IM6014_Pack_Cmd(&cmd, tx_buf);
+      tx_res = HAL_UART_Transmit_DMA(&huart2, tx_buf, IM6014_TX_FRAME_SIZE);
+    }
+
+    HAL_Delay(2);
 
     /* USER CODE BEGIN 3 */
   }
@@ -173,7 +202,21 @@ void SystemClock_Config(void)
 }
 
 /* USER CODE BEGIN 4 */
-
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
+{
+  if (huart == &huart2)
+  {
+    rx_len_dbg = Size;
+    if (IM6014_Unpack_Fbk(rx_buf, Size, &data))
+    {
+      rx_ok_cnt++;
+    }
+    else
+    {
+      rx_err_cnt++;
+    }
+  }
+}
 /* USER CODE END 4 */
 
 /**
