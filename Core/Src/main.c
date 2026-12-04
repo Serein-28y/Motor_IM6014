@@ -144,8 +144,6 @@ int main(void)
     {
       tick_1ms_flag = 0U;
 
-
-
       /* 如果上一个 1ms 内电机没回包仍卡在等接收，先中止它再发下一帧 */
       if (Rs485_Get_State(&rs485_bus) == RS485_STATE_WAIT_RX)
       {
