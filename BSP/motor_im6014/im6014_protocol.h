@@ -6,7 +6,7 @@
 
 #define IM6014_TX_FRAME_SIZE 20U
 #define IM6014_RX_FRAME_SIZE 26U
-/*帧头：Tx：不参与CRC Rx：参与CRC*/
+/*帧头：Tx：参与CRC校验 Rx：不参与CRC校验*/
 #define IM6014_TX_HEAD0      0xFEU
 #define IM6014_TX_HEAD1      0xEEU
 #define IM6014_RX_HEAD0      0xFCU

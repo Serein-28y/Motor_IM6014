@@ -114,7 +114,7 @@ int main(void)
   cmd.mode = 1U;
   cmd.timeout = 0U;
   cmd.output_tor = 0.0f;
-  cmd.output_spd = 4.0f;
+  cmd.output_spd = 2.0f;
   cmd.output_pos = 0.0f;
   cmd.kp = 0.0f;
   cmd.kd = 1.0f;
