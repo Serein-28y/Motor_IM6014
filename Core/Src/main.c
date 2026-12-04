@@ -19,12 +19,14 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "dma.h"
+#include "tim.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "im6014_protocol.h"
+#include "rs485_uart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -45,17 +47,16 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-IM6014_Cmd_t cmd = {0};
-IM6014_Fbk_t data = {0};
+  Rs485_Bus_t rs485_bus;
+  IM6014_Cmd_t cmd={0};
+  IM6014_Fbk_t fbk={0};
 
-__attribute__((section(".dma_buffer"), aligned(32))) uint8_t tx_buf[IM6014_TX_FRAME_SIZE] = {0};
-__attribute__((section(".dma_buffer"), aligned(32))) uint8_t rx_buf[IM6014_RX_FRAME_SIZE] = {0};
+uint8_t tx_frame[IM6014_TX_FRAME_SIZE];
+uint8_t rx_frame[IM6014_RX_FRAME_SIZE];
 
-volatile HAL_StatusTypeDef tx_res = HAL_OK;
-volatile HAL_StatusTypeDef rx_res = HAL_OK;
-volatile uint16_t rx_len_dbg = 0U;
-volatile uint32_t rx_ok_cnt = 0U;
-volatile uint32_t rx_err_cnt = 0U;
+  volatile uint8_t tick_1ms_flag = 0U;
+  volatile uint32_t rx_ok_cnt = 0U;
+  volatile uint32_t rx_err_cnt = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -105,15 +106,20 @@ int main(void)
   MX_GPIO_Init();
   MX_DMA_Init();
   MX_USART2_UART_Init();
+  MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
+  Rs485_Init(&rs485_bus, &huart2);
+
   cmd.id = 0U;
   cmd.mode = 1U;
   cmd.timeout = 0U;
   cmd.output_tor = 0.0f;
-  cmd.output_spd = 3.0f;
+  cmd.output_spd = 4.0f;
   cmd.output_pos = 0.0f;
   cmd.kp = 0.0f;
-  cmd.kd = 0.5f;
+  cmd.kd = 1.0f;
+
+  HAL_TIM_Base_Start_IT(&htim6);
 
   /* USER CODE END 2 */
 
@@ -121,23 +127,35 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    if (huart2.gState == HAL_UART_STATE_READY)
+    uint16_t rx_len = 0U;
+    if (Rs485_Take_Rx_Data(&rs485_bus, rx_frame, sizeof(rx_frame), &rx_len))
     {
-      if (huart2.RxState == HAL_UART_STATE_READY)
+      if (IM6014_Unpack_Fbk(rx_frame, rx_len, &fbk))
       {
-        rx_res = HAL_UARTEx_ReceiveToIdle_DMA(&huart2, rx_buf, IM6014_RX_FRAME_SIZE);
-        if (rx_res == HAL_OK)
-        {
-          __HAL_DMA_DISABLE_IT(huart2.hdmarx, DMA_IT_HT);
-        }
+        rx_ok_cnt++;
       }
-
-      IM6014_Pack_Cmd(&cmd, tx_buf);
-      tx_res = HAL_UART_Transmit_DMA(&huart2, tx_buf, IM6014_TX_FRAME_SIZE);
+      else
+      {
+        rx_err_cnt++;
+      }
     }
 
-    HAL_Delay(2);
+    if (tick_1ms_flag != 0U)
+    {
+      tick_1ms_flag = 0U;
 
+
+
+      /* 如果上一个 1ms 内电机没回包仍卡在等接收，先中止它再发下一帧 */
+      if (Rs485_Get_State(&rs485_bus) == RS485_STATE_WAIT_RX)
+      {
+        Rs485_Abort_Rx(&rs485_bus);
+      }
+
+      IM6014_Pack_Cmd(&cmd, tx_frame);
+      Rs485_Send_And_Prepare_Rx(&rs485_bus, tx_frame, IM6014_TX_FRAME_SIZE, IM6014_RX_FRAME_SIZE);
+    }
+    /* USER CODE END WHILE */
     /* USER CODE BEGIN 3 */
   }
   /* USER CODE END 3 */
@@ -202,20 +220,27 @@ void SystemClock_Config(void)
 }
 
 /* USER CODE BEGIN 4 */
+ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+ {
+  if(htim==&htim6)
+  {
+    tick_1ms_flag = 1U;
+  }
+ }
+
+ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
+{
+  Rs485_On_Tx_Cplt(&rs485_bus, huart);
+}
+
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
-  if (huart == &huart2)
-  {
-    rx_len_dbg = Size;
-    if (IM6014_Unpack_Fbk(rx_buf, Size, &data))
-    {
-      rx_ok_cnt++;
-    }
-    else
-    {
-      rx_err_cnt++;
-    }
-  }
+  Rs485_On_Rx_Event(&rs485_bus, huart, Size);
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+  Rs485_On_Error(&rs485_bus, huart);
 }
 /* USER CODE END 4 */
 

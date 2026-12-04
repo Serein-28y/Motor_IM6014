@@ -48,13 +48,21 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
   
     BSP/motor_im6014/im6014_crc32.h
+    BSP/motor_im6014/im6014_crc32.c
     BSP/motor_im6014/im6014_protocol.h
+    BSP/motor_im6014/im6014_protocol.c
+    BSP/rs485/rs485_uart.c
+    BSP/rs485/rs485_uart.h
+    APP/task_sched.c
+    APP/task_sched.h
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     BSP/motor_im6014
+    BSP/rs485
+    APP
     
 )
 
