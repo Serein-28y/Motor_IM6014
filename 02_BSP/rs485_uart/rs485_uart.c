@@ -124,6 +124,10 @@ bool Rs485_Send_And_Prepare_Rx(Rs485_Bus_t *bus,const uint8_t *tx_data, uint16_t
     /*DMA开始搬运数据*/
     if (HAL_UART_Transmit_DMA(bus->huart, bus->tx_buf, tx_len) != HAL_OK)
     {
+        if (HAL_UART_AbortReceive(bus->huart) != HAL_OK)
+        {
+            bus->err_cnt++;
+        }
         bus->state = RS485_STATE_ERROR;
         return false;
     }
