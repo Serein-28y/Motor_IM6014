@@ -48,12 +48,16 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     01_APP/task_sched.c
     01_APP/task_sched.h
-    02_BSP/rs485_uart/rs485_uart.c
-    02_BSP/rs485_uart/rs485_uart.h
-    02_BSP/uart_it/uart_it.c
-    02_BSP/uart_it/uart_it.h
-    03_Module/motor_im6014/im6014_protocol.c
-    03_Module/motor_im6014/im6014_protocol.h
+    02_Module/motor_im6014/im6014_protocol.c
+    02_Module/motor_im6014/im6014_protocol.h
+    02_Module/motor_im6014/im6014_bus.c
+    02_Module/motor_im6014/im6014_bus.h
+    02_Module/motor_im6014/im6014_drv.c
+    02_Module/motor_im6014/im6014_drv.h
+    03_BSP/rs485_uart/rs485_uart.c
+    03_BSP/rs485_uart/rs485_uart.h
+    03_BSP/uart_it/uart_it.c
+    03_BSP/uart_it/uart_it.h
 
 )
 
@@ -61,10 +65,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     01_APP
-    02_BSP/rs485_uart
-    02_BSP/uart_it
-    03_Module/motor_im6014
-    
+    02_Module/motor_im6014
+    03_BSP/rs485_uart
+    03_BSP/uart_it   
 )
 
 # Add project symbols (macros)

@@ -8,8 +8,26 @@ static uint8_t s_tx_dma_pool[RS485_MAX_BUS_NUM][RS485_DMA_BUF_SIZE];
 __attribute__((section(".dma_buffer")))
 static uint8_t s_rx_dma_pool[RS485_MAX_BUS_NUM][RS485_DMA_BUF_SIZE];
 
-static UART_HandleTypeDef *s_bound_huarts[RS485_MAX_BUS_NUM] = {NULL};
+static Rs485_Bus_t *s_bus_table[RS485_MAX_BUS_NUM] = {NULL};
 static uint8_t s_bus_used_cnt = 0U;
+
+/* 根据 HAL UART 句柄从登记表中查找对应的 RS485 总线实例 */
+static Rs485_Bus_t *Rs485_Find_Bus(const UART_HandleTypeDef *huart)
+{
+    if (huart == NULL)
+    {
+        return NULL;
+    }
+
+    for (uint8_t i = 0U; i < s_bus_used_cnt; ++i)
+    {
+        if (s_bus_table[i] != NULL && s_bus_table[i]->huart == huart)
+        {
+            return s_bus_table[i];
+        }
+    }
+    return NULL;
+}
 
 /* 启动 DMA 空闲接收并关闭半传输中断，防止半帧误触发回调 */
 static bool Rs485_Start_Rx_Dma(Rs485_Bus_t *bus, uint16_t rx_max_len)
@@ -37,7 +55,7 @@ bool Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
     uint8_t idx = RS485_MAX_BUS_NUM;
     for (uint8_t i = 0U; i < s_bus_used_cnt; ++i)
     {
-        if (s_bound_huarts[i] == huart)
+        if (s_bus_table[i] != NULL && s_bus_table[i]->huart == huart)
         {
             idx = i;
             break;
@@ -51,15 +69,15 @@ bool Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
             return false;
         }
         idx = s_bus_used_cnt++;
-        s_bound_huarts[idx] = huart;
     }
 
     memset(bus, 0, sizeof(*bus));
-    bus->huart    = huart;
-    bus->tx_buf   = s_tx_dma_pool[idx];
-    bus->rx_buf   = s_rx_dma_pool[idx];
-    bus->buf_size = RS485_DMA_BUF_SIZE;
-    bus->state    = RS485_STATE_IDLE;
+    bus->huart       = huart;
+    bus->tx_buf      = s_tx_dma_pool[idx];
+    bus->rx_buf      = s_rx_dma_pool[idx];
+    bus->buf_size    = RS485_DMA_BUF_SIZE;
+    bus->state       = RS485_STATE_IDLE;
+    s_bus_table[idx] = bus;
 
     /* .dma_buffer 为 NOLOAD 段，启动代码不会自动清零 */
     memset(bus->tx_buf, 0, bus->buf_size);
@@ -181,9 +199,10 @@ void Rs485_Abort_Rx(Rs485_Bus_t *bus)
     }
 }
 
-void Rs485_On_Tx_Cplt(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
+void Rs485_On_Tx_Cplt(UART_HandleTypeDef *huart)
 {
-    if (bus == NULL || bus->huart != huart)
+    Rs485_Bus_t *bus = Rs485_Find_Bus(huart);
+    if (bus == NULL)
     {
         return;
     }
@@ -194,9 +213,10 @@ void Rs485_On_Tx_Cplt(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
     }
 }
 
-void Rs485_On_Rx_Event(Rs485_Bus_t *bus, UART_HandleTypeDef *huart, uint16_t size)
+void Rs485_On_Rx_Event(UART_HandleTypeDef *huart, uint16_t size)
 {
-    if (bus == NULL || bus->huart != huart)
+    Rs485_Bus_t *bus = Rs485_Find_Bus(huart);
+    if (bus == NULL)
     {
         return;
     }
@@ -210,9 +230,10 @@ void Rs485_On_Rx_Event(Rs485_Bus_t *bus, UART_HandleTypeDef *huart, uint16_t siz
     bus->state  = RS485_STATE_RX_DONE;
 }
 
-void Rs485_On_Error(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
+void Rs485_On_Error(UART_HandleTypeDef *huart)
 {
-    if (bus == NULL || bus->huart != huart)
+    Rs485_Bus_t *bus = Rs485_Find_Bus(huart);
+    if (bus == NULL)
     {
         return;
     }

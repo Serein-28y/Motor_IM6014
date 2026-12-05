@@ -31,7 +31,9 @@ typedef struct
 } Rs485_Bus_t;
 
 /**
- * @brief 初始化 RS485 总线句柄并绑定 .dma_buffer 收发缓冲区。
+ * @brief 初始化 RS485 总线句柄并绑定 .dma_buffer 收发缓冲区，同时登记到中断路由表。
+ *
+ * @note  bus 指针将被内部静态表保存，调用方需保证 bus 具有全局或静态生命周期。
  *
  * @param bus   RS485 总线句柄指针。
  * @param huart 关联的 HAL UART 句柄指针。
@@ -81,18 +83,18 @@ bool Rs485_Take_Rx_Data(Rs485_Bus_t *bus,
 void Rs485_Abort_Rx(Rs485_Bus_t *bus);
 
 /**
- * @brief 发送完成回调转发入口（由 HAL_UART_TxCpltCallback 调用）。
+ * @brief 发送完成回调转发入口（由 HAL_UART_TxCpltCallback 调用，内部按 huart 匹配总线）。
  */
-void Rs485_On_Tx_Cplt(Rs485_Bus_t *bus, UART_HandleTypeDef *huart);
+void Rs485_On_Tx_Cplt(UART_HandleTypeDef *huart);
 
 /**
- * @brief 接收完成/空闲回调转发入口（由 HAL_UARTEx_RxEventCallback 调用）。
+ * @brief 接收完成/空闲回调转发入口（由 HAL_UARTEx_RxEventCallback 调用，内部按 huart 匹配总线）。
  */
-void Rs485_On_Rx_Event(Rs485_Bus_t *bus, UART_HandleTypeDef *huart, uint16_t size);
+void Rs485_On_Rx_Event(UART_HandleTypeDef *huart, uint16_t size);
 
 /**
- * @brief 串口/DMA 错误回调转发入口（由 HAL_UART_ErrorCallback 调用）。
+ * @brief 串口/DMA 错误回调转发入口（由 HAL_UART_ErrorCallback 调用，内部按 huart 匹配总线）。
  */
-void Rs485_On_Error(Rs485_Bus_t *bus, UART_HandleTypeDef *huart);
+void Rs485_On_Error(UART_HandleTypeDef *huart);
 
 #endif /* RS485_UART_H */
