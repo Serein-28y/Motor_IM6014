@@ -25,8 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "im6014_protocol.h"
-#include "rs485_uart.h"
+#include "task_sched.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,16 +46,7 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-  Rs485_Bus_t rs485_bus;
-  IM6014_Cmd_t cmd={0};
-  IM6014_Fbk_t fbk={0};
 
-uint8_t tx_frame[IM6014_TX_FRAME_SIZE];
-uint8_t rx_frame[IM6014_RX_FRAME_SIZE];
-
-  volatile uint8_t tick_1ms_flag = 0U;
-  volatile uint32_t rx_ok_cnt = 0U;
-  volatile uint32_t rx_err_cnt = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -108,51 +98,14 @@ int main(void)
   MX_USART2_UART_Init();
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
-  Rs485_Init(&rs485_bus, &huart2);
-
-  cmd.id = 0U;
-  cmd.mode = 1U;
-  cmd.timeout = 0U;
-  cmd.output_tor = 0.0f;
-  cmd.output_spd = 2.0f;
-  cmd.output_pos = 0.0f;
-  cmd.kp = 0.0f;
-  cmd.kd = 1.0f;
-
-  HAL_TIM_Base_Start_IT(&htim6);
-
+  Task_Sched_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    uint16_t rx_len = 0U;
-    if (Rs485_Take_Rx_Data(&rs485_bus, rx_frame, sizeof(rx_frame), &rx_len))
-    {
-      if (IM6014_Unpack_Fbk(rx_frame, rx_len, &fbk))
-      {
-        rx_ok_cnt++;
-      }
-      else
-      {
-        rx_err_cnt++;
-      }
-    }
-
-    if (tick_1ms_flag != 0U)
-    {
-      tick_1ms_flag = 0U;
-
-      /* 如果上一个 1ms 内电机没回包仍卡在等接收，先中止它再发下一帧 */
-      if (Rs485_Get_State(&rs485_bus) == RS485_STATE_WAIT_RX)
-      {
-        Rs485_Abort_Rx(&rs485_bus);
-      }
-
-      IM6014_Pack_Cmd(&cmd, tx_frame);
-      Rs485_Send_And_Prepare_Rx(&rs485_bus, tx_frame, IM6014_TX_FRAME_SIZE, IM6014_RX_FRAME_SIZE);
-    }
+    Task_Sched_Run();
     /* USER CODE END WHILE */
     /* USER CODE BEGIN 3 */
   }
@@ -222,7 +175,7 @@ void SystemClock_Config(void)
  {
   if(htim==&htim6)
   {
-    tick_1ms_flag = 1U;
+    Task_Sched_On_1ms_Isr();
   }
  }
 /* USER CODE END 4 */

@@ -58,6 +58,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     03_BSP/rs485_uart/rs485_uart.h
     03_BSP/uart_it/uart_it.c
     03_BSP/uart_it/uart_it.h
+    03_BSP/time_base/time_base.c
+    03_BSP/time_base/time_base.h
 
 )
 
@@ -68,6 +70,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     02_Module/motor_im6014
     03_BSP/rs485_uart
     03_BSP/uart_it   
+    03_BSP/time_base
 )
 
 # Add project symbols (macros)
