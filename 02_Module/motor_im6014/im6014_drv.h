@@ -5,142 +5,161 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define IM6014_DRV_DEFAULT_OFFLINE_MS 50U
-#define IM6014_DRV_MAX_ID             14U
+#define IM6014_DRV_MAX_ID 14U
+#define IM6014_DRV_DEFAULT_OFFLINE_MS 50U /*50ms检测是否离线*/
 
-/* 电机驱动运行状态 */
+/* 电机驱动状态（对应底层协议 status/mode） */
 typedef enum
 {
-    IM6014_DRV_IDLE = 0, /* 停机锁止 (mode = 0) */
-    IM6014_DRV_ENABLED,  /* FOC 使能运行 (mode = 1) */
-    IM6014_DRV_FAULT,    /* 硬件报错或超时保护锁存 (强制 mode = 0) */
-    IM6014_DRV_OFFLINE   /* 通信看门狗判失联 (强制 mode = 0) */
+    IM6014_DRV_IDLE = 0, /* 失能泄力 (mode = 0) */
+    IM6014_DRV_ENABLED,  /* FOC 使能 (mode = 1) */
+    IM6014_DRV_FAULT,    /* 故障保护 (禁止直接使能) */
+    IM6014_DRV_OFFLINE   /* 通信离线 (禁止直接使能) */
 } IM6014_DrvState_t;
 
-/* 电机目标控制模式 */
+/* 目标控制模式 */
 typedef enum
 {
-    IM6014_CTRL_STOP = 0, /* 零输出停机 */
-    IM6014_CTRL_MIT,      /* MIT 力位混合控制 */
-    IM6014_CTRL_POS,      /* 位置 PD 控制 */
-    IM6014_CTRL_SPD,      /* 速度控制 */
-    IM6014_CTRL_TOR       /* 纯前馈力矩控制 */
+    IM6014_CTRL_STOP = 0, /* 纯零输出停止 */
+    IM6014_CTRL_MIT,
+    IM6014_CTRL_POS,
+    IM6014_CTRL_SPD,
+    IM6014_CTRL_TOR
 } IM6014_CtrlMode_t;
 
-/* 电机静态配置参数 */
+/* 单台电机静态配置（限幅项默认填 0 表示不限幅） */
 typedef struct
 {
-    uint8_t  id;                 /* 电机总线 ID: 0~14 */
-    int8_t   dir;                /* 极性方向: +1 或 -1 (非负默认 +1) */
-    float    zero_offset;        /* 软件零点偏置 (电机原生系 rad) */
-    float    pos_min;            /* 关节最小软限位 (rad, pos_min < pos_max 时生效) */
-    float    pos_max;            /* 关节最大软限位 (rad) */
-    float    spd_max;            /* 最大速度限幅 (rad/s, > 0 时生效) */
-    float    tor_max;            /* 最大力矩限幅 (Nm, > 0 时生效) */
-    float    kp_max;             /* 最大刚度限幅 (> 0 时生效) */
-    float    kd_max;             /* 最大阻尼限幅 (> 0 时生效) */
-    uint32_t offline_timeout_ms; /* 离线看门狗阈值 (ms, 0 时默认 50U) */
-    bool     enable_hw_timeout;  /* 是否下发协议 timeout=1 开启电机内部 1s 超时保护 */
+    uint8_t id;          /* 电机 ID: 0~14 */
+    int8_t  dir;         /* 安装方向: +1 或 -1（非负默认 +1） */
+    float   zero_offset; /* 软件零点偏置 (电机原生系 rad) */
+    float   pos_min;     /* 关节最小软限位 (rad, pos_min < pos_max 时生效) */
+    float   pos_max;     /* 关节最大软限位 (rad) */
+    float   spd_max;     /* 最大速度限幅 (rad/s, > 0 时生效) */
+    float   tor_max;     /* 最大力矩限幅 (Nm, > 0 时生效) */
+    float   kp_max;      /* 最大刚度限幅 (> 0 时生效) */
+    float   kd_max;      /* 最大阻尼限幅 (> 0 时生效) */
+    bool    timeout;     /* 电机内部 1s 超时保护开关: false/0 关闭, true/1 开启 */
+    uint32_t offline_timeout_ms;/* 通信离线超时时间 (ms) */
 } IM6014_Config_t;
 
-/* 单台 IM6014 电机运行实例 */
+/* 单台电机运行实例 */
 typedef struct
 {
     IM6014_Config_t   cfg;
     IM6014_DrvState_t state;
     IM6014_CtrlMode_t ctrl_mode;
 
-    /* 上层设定的关节系目标控制量 */
+    /* 关节系目标控制量 */
     float target_pos;
     float target_spd;
     float target_tor;
     float target_kp;
     float target_kd;
 
-    /* 经过极性与零点偏置换算后的关节系反馈 */
-    float        pos;
-    float        spd;
-    float        tor;
+    /* 关节系反馈量与原生反馈整包 */
+    float        fbk_pos;
+    float        fbk_spd;
+    float        fbk_tor;
     IM6014_Fbk_t raw_fbk;
 
-    bool     online;
-    bool     has_rx_once;
-    bool     clear_timeout_req;
-    uint32_t last_rx_ms;
+    bool     online;     /* 当前是否在线 */
+    uint32_t last_rx_ms; /* 上次收到有效回包的时间戳 (ms) */
 } IM6014_Drv_t;
 
+/* 对外提供的关节系反馈整包 */
+typedef struct
+{
+    float    pos;          /* 关节位置 (rad) */
+    float    spd;          /* 关节速度 (rad/s) */
+    float    tor;          /* 关节力矩 (Nm) */
+    int8_t   temp_driver;  /* 驱动温度 (°C) */
+    uint8_t  temp_winding; /* 绕组温度 (°C) */
+    float    vol;          /* 母线电压 (V) */
+    uint32_t m_error;      /* 硬件错误码 */
+    uint16_t m_warning;    /* 硬件警告码 */
+    bool     valid;        /* true: 已收到过有效反馈 */
+} IM6014_DrvFbk_t;
+
+
+
 /**
- * @brief 初始化单台 IM6014 电机实例。
+ * @brief 初始化单台 IM6014 电机实例，清零全部参数并载入配置。
  *
  * @param drv 电机实例指针。
  * @param cfg 静态配置指针。
  * @return true  初始化成功。
- * @return false 参数无效或电机 ID 超出 0~14 范围。
+ * @return false 参数为空或电机 ID 超出 0~14。
  */
 bool IM6014_Drv_Init(IM6014_Drv_t *drv, const IM6014_Config_t *cfg);
 
 /**
- * @brief 使能电机进入 FOC 运行状态（仅在线且无故障时允许）。
+ * @brief 使能电机进入 FOC 运行状态（mode = 1），仅允许从 IDLE 切入并清空残留目标。
  */
 void IM6014_Drv_Enable(IM6014_Drv_t *drv);
 
 /**
- * @brief 失能电机，清零目标输出并切回停机状态。
+ * @brief 失能电机，清空输出并切回泄力状态（mode = 0）；不覆盖故障/离线状态。
  */
 void IM6014_Drv_Disable(IM6014_Drv_t *drv);
 
 /**
- * @brief 将当前收到过的电机实际位置标定为关节软件零点。
- *
- * @return true  标定成功。
- * @return false 参数无效或尚未收到过任何有效反馈。
+ * @brief 纯零输出停止：保持当前使能状态（非 mode = 0），仅将全部目标输出置零。
  */
-bool IM6014_Drv_Set_Zero(IM6014_Drv_t *drv);
+void IM6014_Drv_Stop(IM6014_Drv_t *drv);
 
 /**
- * @brief 请求清除电机内部超时保护锁存（将持续下发 mode=0, timeout=0 直至反馈清零）。
- */
-void IM6014_Drv_Clear_Timeout(IM6014_Drv_t *drv);
-
-/**
- * @brief 设定 MIT 力位混合控制目标（关节坐标系）。
+ * @brief 设定 MIT 力位混合控制目标（关节坐标系，仅 ENABLED 状态生效）。
  */
 void IM6014_Drv_Set_Mit(IM6014_Drv_t *drv, float pos, float spd, float tor, float kp, float kd);
 
 /**
- * @brief 设定位置 PD 控制目标（关节坐标系）。
- */
-void IM6014_Drv_Set_Pos(IM6014_Drv_t *drv, float pos, float kp, float kd);
-
-/**
- * @brief 设定速度控制目标（关节坐标系）。
- */
-void IM6014_Drv_Set_Speed(IM6014_Drv_t *drv, float spd, float kd);
-
-/**
- * @brief 设定纯前馈力矩控制目标（关节坐标系）。
+ * @brief 设定纯前馈力矩控制目标（关节坐标系，仅 ENABLED 状态生效）。
  */
 void IM6014_Drv_Set_Torque(IM6014_Drv_t *drv, float tor);
 
 /**
- * @brief 离线看门狗周期检查，超时未收包时判离线并强制撤回输出。
+ * @brief 设定位置 PD 控制目标（关节坐标系，仅 ENABLED 状态生效）。
  */
-void IM6014_Drv_Watchdog_Tick(IM6014_Drv_t *drv, uint32_t now_ms);
-
-/* 状态与反馈查询接口 */
-uint8_t             IM6014_Drv_Get_Id(const IM6014_Drv_t *drv);
-bool                IM6014_Drv_Is_Online(const IM6014_Drv_t *drv);
-bool                IM6014_Drv_Has_Fault(const IM6014_Drv_t *drv);
-const IM6014_Fbk_t *IM6014_Drv_Get_Raw_Fbk(const IM6014_Drv_t *drv);
+void IM6014_Drv_Set_Pos(IM6014_Drv_t *drv, float pos, float kp, float kd);
 
 /**
- * @brief 由 im6014_bus 在发包前调用，生成带安全限幅与极性/零偏换算的协议指令。
+ * @brief 设定速度控制目标（关节坐标系，仅 ENABLED 状态生效）。
  */
-void IM6014_Drv_Build_Cmd(const IM6014_Drv_t *drv, IM6014_Cmd_t *out_cmd);
+void IM6014_Drv_Set_Speed(IM6014_Drv_t *drv, float spd, float kd);
 
 /**
- * @brief 由 im6014_bus 在收包校验通过后调用，更新反馈、喂狗并检测故障。
+ * @brief 手动设置软件零点偏置（电机原生系 rad，仅非 ENABLED 状态允许）。
+ *
+ * @param drv    电机实例指针。
+ * @param offset 零点偏置值（电机原生系 rad）。
  */
-void IM6014_Drv_On_Feedback(IM6014_Drv_t *drv, const IM6014_Fbk_t *fbk, uint32_t now_ms);
+void IM6014_Drv_Set_Zero_Offset(IM6014_Drv_t *drv, float offset);
+
+/* --- 状态与反馈查询接口（供上层控制调用） --- */
+uint8_t IM6014_Drv_Get_Id(const IM6014_Drv_t *drv);
+float   IM6014_Drv_Get_Pos(const IM6014_Drv_t *drv);
+float   IM6014_Drv_Get_Spd(const IM6014_Drv_t *drv);
+float   IM6014_Drv_Get_Tor(const IM6014_Drv_t *drv);
+void    IM6014_Drv_Get_Fbk(const IM6014_Drv_t *drv, IM6014_DrvFbk_t *out_fbk);
+
+/* --- 供 Bus 层收发调用（成对镜像接口） --- */
+
+/**
+ * @brief 将驱动状态与关节系目标经安全检查、限幅与极性/零偏换算，导出协议指令。
+ */
+void IM6014_Drv_Export_Cmd(const IM6014_Drv_t *drv, IM6014_Cmd_t *out_cmd);
+
+/**
+ * @brief 导入协议层解包后的反馈，经极性/零偏换算为关节系并更新实例。
+ */
+void IM6014_Drv_Import_Fbk(IM6014_Drv_t *drv, const IM6014_Fbk_t *fbk,uint32_t now_ms);
+
+/**
+ * @brief 电机离线/故障检测与状态更新以及直接提供外部检测的接口
+ */
+void IM6014_Drv_Watchdog_Tick(IM6014_Drv_t *drv,uint32_t now_ms);
+bool IM6014_Drv_Is_Online(const IM6014_Drv_t *drv);
+bool IM6014_Drv_Is_Fault(const IM6014_Drv_t *drv);
 
 #endif /* IM6014_DRV_H */
