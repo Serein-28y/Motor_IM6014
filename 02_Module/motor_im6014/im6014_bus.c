@@ -1,165 +1,165 @@
 #include "im6014_bus.h"
-#include <stddef.h>
-#include <string.h>
+#include "string.h"
 
-/* 从 cur_idx 起启动下一台可发送电机；若整轮走完则退回 IDLE */
-static void IM6014_Bus_Start_Slot(IM6014_Bus_t *bus, uint32_t now_us)
+/*总线初始化，将485总线和电机绑定，状态设为空闲*/
+void IM6014_Bus_Init(IM6014_Bus_t *bus,Rs485_Bus_t *rs485)
 {
-    while (bus->cur_idx < bus->slot_cnt)
-    {
-        IM6014_BusSlot_t *slot = &bus->slots[bus->cur_idx];
-        IM6014_Cmd_t      cmd  = {0};
-
-        IM6014_Drv_Build_Cmd(slot->motor, &cmd);
-        IM6014_Pack_Cmd(&cmd, bus->tx_buf);
-
-        if (Rs485_Send_And_Prepare_Rx(bus->rs485,
-                                      bus->tx_buf,
-                                      IM6014_TX_FRAME_SIZE,
-                                      IM6014_RX_FRAME_SIZE))
-        {
-            bus->tx_start_us = now_us;
-            bus->state       = IM6014_BUS_WAIT_RX;
-            return;
-        }
-
-        slot->err_cnt++;
-        bus->cur_idx++;
-    }
-
-    bus->cur_idx = 0U;
-    bus->state   = IM6014_BUS_IDLE;
-}
-
-bool IM6014_Bus_Init(IM6014_Bus_t *bus, Rs485_Bus_t *rs485, uint32_t rx_timeout_us)
-{
-    if (bus == NULL || rs485 == NULL)
-    {
-        return false;
-    }
-
-    memset(bus, 0, sizeof(*bus));
-    bus->rs485         = rs485;
-    bus->state         = IM6014_BUS_IDLE;
-    bus->rx_timeout_us = (rx_timeout_us == 0U) ? IM6014_BUS_DEFAULT_RX_TIMEOUT_US : rx_timeout_us;
-
-    return true;
-}
-
-bool IM6014_Bus_Register_Motor(IM6014_Bus_t *bus, IM6014_Drv_t *motor)
-{
-    if (bus == NULL || motor == NULL)
-    {
-        return false;
-    }
-    if (bus->slot_cnt >= IM6014_BUS_MAX_MOTORS)
-    {
-        return false;
-    }
-
-    uint8_t motor_id = IM6014_Drv_Get_Id(motor);
-    if (motor_id > IM6014_DRV_MAX_ID)
-    {
-        return false;
-    }
-
-    for (uint8_t i = 0U; i < bus->slot_cnt; ++i)
-    {
-        if (bus->slots[i].motor == motor || IM6014_Drv_Get_Id(bus->slots[i].motor) == motor_id)
-        {
-            return false;
-        }
-    }
-
-    IM6014_BusSlot_t *slot = &bus->slots[bus->slot_cnt++];
-    memset(slot, 0, sizeof(*slot));
-    slot->motor = motor;
-
-    return true;
-}
-
-void IM6014_Bus_Trigger_Round(IM6014_Bus_t *bus)
-{
-    if (bus == NULL)
+    if(bus == NULL || rs485 == NULL)
     {
         return;
     }
-
-    if (bus->state != IM6014_BUS_IDLE)
-    {
-        bus->round_overrun_cnt++;
-    }
-    bus->round_pending = true;
+    memset(bus,0,sizeof(*bus));
+    bus->rs485 = rs485;
+    bus->state = IM6014_BUS_IDLE;
 }
 
-void IM6014_Bus_Poll(IM6014_Bus_t *bus, uint32_t now_us, uint32_t now_ms)
+/*将电机分配到某一总线上*/
+void IM6014_Bus_Add_Motor(IM6014_Bus_t *bus,IM6014_Drv_t *drv)
 {
-    if (bus == NULL || bus->rs485 == NULL || bus->slot_cnt == 0U)
+    if(bus == NULL || drv == NULL || bus->motor_cnt >= IM6014_BUS_MAX_MOTORS)
     {
         return;
     }
+    bus->motors[bus->motor_cnt++] = drv;/*放入电机列表*/
+}
 
-    switch (bus->state)
+
+
+//(内部辅助调用)
+/* 切换到下一台电机；若本轮所有电机都处理完，则回到 IDLE 休息 */
+static void IM6014_Bus_Switch_Next(IM6014_Bus_t *bus)
+{
+    bus->motor_index++;
+    if (bus->motor_index >= bus->motor_cnt)
+    {
+        /* 本轮全部扫完，下标归 0，回到空闲态等下一个 1ms */
+        bus->motor_index = 0U;
+        bus->state       = IM6014_BUS_IDLE;
+    }
+    else
+    {
+        /* 还有下一台：切到 WAIT_NEXT 并记下当前时间，等满 20us 再发 */
+        bus->state         = IM6014_BUS_WAIT_NEXT;
+        bus->wait_start_us = Time_Get_Us();
+    }
+}
+
+
+//(内部辅助调用)
+/* 将当前电机的数据走完“导出 -> 打包 -> 485 DMA发送”整条流水线 */
+static void IM6014_Bus_Send_Motor(IM6014_Bus_t *bus)
+{
+    IM6014_Drv_t *drv = bus->motors[bus->motor_index];
+    if (drv == NULL)
+    {
+        IM6014_Bus_Switch_Next(bus);
+        return;
+    }
+
+    IM6014_Cmd_t cmd;
+    uint8_t      tx_buf[IM6014_TX_FRAME_SIZE];
+
+    /* 1. 导出物理量指令（带安全兜底、限幅、正反转与零偏换算） */
+    IM6014_Drv_Export_Cmd(drv, &cmd);
+    /* 2. 打包成 20 字节串口帧（含帧头与 CRC32） */
+    IM6014_Pack_Cmd(&cmd, tx_buf);
+
+    /* 3. 挂好 26 字节 DMA 接收并启动 20 字节 DMA 发送 */
+    if (Rs485_Send_And_Prepare_Rx(bus->rs485, tx_buf, IM6014_TX_FRAME_SIZE, IM6014_RX_FRAME_SIZE))
+    {
+        /* 发送已启动：切到 WAIT_RX 并记下当前时间，用来判 500us 超时 */
+        bus->state         = IM6014_BUS_WAIT_RX;
+        bus->wait_start_us = Time_Get_Us();
+    }
+    else
+    {
+        /* 底层发包失败时不卡死，直接切下一台 */
+        IM6014_Bus_Switch_Next(bus);
+    }
+}
+
+
+void IM6014_Bus_Start_Cycle(IM6014_Bus_t *bus)
+{
+    if(bus == NULL || bus->motor_cnt == 0 || bus->rs485 == NULL || bus->state != IM6014_BUS_IDLE)
+    {
+        return;
+    }
+    bus->motor_index = 0U;
+    IM6014_Bus_Send_Motor(bus);
+}
+
+void IM6014_Bus_Process(IM6014_Bus_t *bus)
+{
+    if(bus == NULL || bus->rs485 == NULL || bus->motor_cnt == 0)
+    {
+        return;
+    }
+    switch(bus->state)
     {
         case IM6014_BUS_IDLE:
-        {
-            if (bus->round_pending)
-            {
-                bus->round_pending = false;
-                bus->cur_idx       = 0U;
-                IM6014_Bus_Start_Slot(bus, now_us);
-            }
+            /* 空闲态：等下一轮 1ms 调度启动 */
             break;
-        }
-
         case IM6014_BUS_WAIT_RX:
         {
-            IM6014_BusSlot_t *slot     = &bus->slots[bus->cur_idx];
-            Rs485_State_t     rs_state = Rs485_Get_State(bus->rs485);
-
-            /* 优先处理已到达的数据，避免与同周期超时判定冲突 */
-            if (rs_state == RS485_STATE_RX_DONE)
+            Rs485_State_t rs485_state = Rs485_Get_State(bus->rs485);
+            if (rs485_state == RS485_STATE_RX_DONE)
             {
-                uint16_t     rx_len = 0U;
-                IM6014_Fbk_t fbk    = {0};
+                uint8_t       rx_buf[IM6014_RX_FRAME_SIZE];      /* 用来接 26 字节原始回包 */
+                uint16_t      rx_len  = 0U;                      /* 实际收到了几个字节 */
+                IM6014_Fbk_t  fbk;                               /* 用来存解包后的反馈数据 */
+                IM6014_Drv_t *cur_drv = bus->motors[bus->motor_index]; /* 当前正在等的那台电机 */
 
-                if (Rs485_Take_Rx_Data(bus->rs485, bus->rx_buf, sizeof(bus->rx_buf), &rx_len) &&
-                    IM6014_Unpack_Fbk(bus->rx_buf, rx_len, &fbk) &&
-                    fbk.id == IM6014_Drv_Get_Id(slot->motor))
+                /*检测是否收到反馈数据并且将数据存入rx_buf*/
+                /*将数据进行解包*/
+                /*判断id是否正确*/
+                if(Rs485_Take_Rx_Data(bus->rs485, rx_buf, sizeof(rx_buf), &rx_len) 
+                &&IM6014_Unpack_Fbk(rx_buf, rx_len, &fbk) 
+                &&cur_drv != NULL 
+                &&fbk.id == IM6014_Drv_Get_Id(cur_drv))
                 {
-                    slot->rx_ok_cnt++;
-                    IM6014_Drv_On_Feedback(slot->motor, &fbk, now_ms);
+                     IM6014_Drv_Import_Fbk(cur_drv, &fbk, Time_Get_Ms());
                 }
-                else
+                /*进行下一个电机的接收处理*/
+                IM6014_Bus_Switch_Next(bus);
+            }else if(rs485_state == RS485_STATE_ERROR || rs485_state == RS485_STATE_IDLE)
+            {
+                 IM6014_Bus_Switch_Next(bus);
+            }else
+            {   /*判断从上一次发送到接收是否超过500us，满足则可能是电机掉线或者丢包*/
+                 if ((Time_Get_Us() - bus->wait_start_us) >= IM6014_BUS_FRAME_TIMEOUT_US)
                 {
-                    slot->err_cnt++;
+                    Rs485_Abort_Rx(bus->rs485);/*停止该电机的接收，释放总线*/
+                    IM6014_Bus_Switch_Next(bus);/*不妨碍该总线上下一个电机，继续接收*/
                 }
             }
-            else if (rs_state == RS485_STATE_ERROR)
-            {
-                Rs485_Abort_Rx(bus->rs485);
-                slot->err_cnt++;
-            }
-            else if ((uint32_t)(now_us - bus->tx_start_us) >= bus->rx_timeout_us)
-            {
-                Rs485_Abort_Rx(bus->rs485);
-                slot->timeout_cnt++;
-            }
-            else
-            {
-                break;
-            }
 
-            bus->cur_idx++;
-            IM6014_Bus_Start_Slot(bus, now_us);
-            break;
-        }
 
-        default:
+        }break;
+        case IM6014_BUS_WAIT_NEXT:
         {
-            bus->cur_idx = 0U;
-            bus->state   = IM6014_BUS_IDLE;
+            /*上一次发送接收完成之后间隔20us再发送下一台电机*/
+            if ((Time_Get_Us() - bus->wait_start_us) >= IM6014_BUS_NEXT_DELAY_US)
+            {
+                IM6014_Bus_Send_Motor(bus);
+            }
+        }break;
+        default:
+            bus->state = IM6014_BUS_IDLE;
             break;
-        }
+    }
+
+}
+
+void IM6014_Watchdog_Tick(IM6014_Bus_t *bus,uint32_t now_ms)
+{
+    if(bus == NULL)
+    {
+        return;
+    }
+    for (uint8_t i = 0U; i < bus->motor_cnt; ++i)
+    {
+        IM6014_Drv_Watchdog_Tick(bus->motors[i], now_ms);
     }
 }
+
