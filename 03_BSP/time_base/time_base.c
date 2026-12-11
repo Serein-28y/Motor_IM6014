@@ -9,10 +9,10 @@ static uint64_t s_total_cycles = 0U;
 
 void Time_Init(void)
 {
-    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;//使能
     DWT->LAR          = 0xC5ACCE55U; /* Cortex-M7 需写入密钥解锁 DWT 访问 */
-    DWT->CYCCNT       = 0U;
-    DWT->CTRL        |= DWT_CTRL_CYCCNTENA_Msk;
+    DWT->CYCCNT       = 0U;//计数器清零
+    DWT->CTRL        |= DWT_CTRL_CYCCNTENA_Msk;//开启周期计数器
 
     s_ticks_per_us = SystemCoreClock / 1000000U;
     if (s_ticks_per_us == 0U)
