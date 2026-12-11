@@ -37,10 +37,8 @@ typedef struct
  *
  * @param bus   RS485 总线句柄指针。
  * @param huart 关联的 HAL UART 句柄指针。
- * @return true  初始化成功。
- * @return false 参数无效或超出最大总线数量限制。
  */
-bool Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart);
+void Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart);
 
 /**
  * @brief 查询 RS485 总线当前状态。

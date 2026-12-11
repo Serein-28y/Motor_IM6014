@@ -45,11 +45,11 @@ static bool Rs485_Start_Rx_Dma(Rs485_Bus_t *bus, uint16_t rx_max_len)
     return true;
 }
 /*给总线分配好一块再RAMD1的DMA缓冲区，初始化状态*/
-bool Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
+void Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
 {
     if (bus == NULL || huart == NULL)
     {
-        return false;
+        return;
     }
 
     uint8_t idx = RS485_MAX_BUS_NUM;
@@ -66,7 +66,7 @@ bool Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
     {
         if (s_bus_used_cnt >= RS485_MAX_BUS_NUM)
         {
-            return false;
+            return;
         }
         idx = s_bus_used_cnt++;
     }
@@ -83,7 +83,7 @@ bool Rs485_Init(Rs485_Bus_t *bus, UART_HandleTypeDef *huart)
     memset(bus->tx_buf, 0, bus->buf_size);
     memset(bus->rx_buf, 0, bus->buf_size);
 
-    return true;
+    return;
 }
 /*获取总线状态*/
 Rs485_State_t Rs485_Get_State(const Rs485_Bus_t *bus)
