@@ -3,9 +3,9 @@
 
 #include "im6014_drv.h"
 #include "rs485_uart.h"
-#include <time_base.h>
+#include "time_base.h"
 
-#define IM6014_BUS_MAX_MOTORS       8U   /* 单条 485 最多挂 15 台电机 (ID 0~14) */
+#define IM6014_BUS_MAX_MOTORS       4U   /* 单条 485 最多挂 4 台电机 (ID 0~14) */
 #define IM6014_BUS_FRAME_TIMEOUT_US 500U  /* 等单台电机回包的最长时间 (us) */
 #define IM6014_BUS_NEXT_DELAY_US    20U   /* 切到下一台电机前的保护等待时间 (us) */
 
@@ -31,7 +31,7 @@ typedef struct
 
 
 void IM6014_Bus_Init(IM6014_Bus_t *bus,Rs485_Bus_t *rs485);
-void IM6014_Bus_Add_Motor(IM6014_Bus_t *bus,IM6014_Drv_t *drv);
+void IM6014_Bus_Add_Motor(IM6014_Bus_t *bus,IM6014_Drv_t *drv);//对电机进行分类配置(将某个电机归到某条485总线上)
 void IM6014_Bus_Start_Cycle(IM6014_Bus_t *bus);
 void IM6014_Bus_Process(IM6014_Bus_t *bus);
 void IM6014_Watchdog_Tick(IM6014_Bus_t *bus,uint32_t now_ms);
