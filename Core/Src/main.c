@@ -175,7 +175,7 @@ void SystemClock_Config(void)
  {
   if(htim==&htim6)
   {
-    Task_Sched_On_1ms_Isr();
+    Task_Sched_1ms();
   }
  }
 /* USER CODE END 4 */

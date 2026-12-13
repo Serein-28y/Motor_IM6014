@@ -1,7 +1,5 @@
 #include "task_sched.h"
 
-
-
 static volatile bool s_flag_1ms = false;
 static Rs485_Bus_t s_rs485_bus;
 IM6014_Bus_t bus;
@@ -13,7 +11,7 @@ void Task_Sched_1ms(void)
 {
     s_flag_1ms = true;
 }
-
+/**/
 void Task_Sched_Init(void)
 {
     Time_Init();
@@ -24,14 +22,14 @@ void Task_Sched_Init(void)
     .zero_offset = 0.0f,
     .timeout = false,
     .offline_timeout_ms = 50U
-    };
+    };//电机0参数配置
     IM6014_Config_t cfg_1 = {
     .id = 1,
     .dir = -1,
     .zero_offset = 0.0f,
     .timeout = false,
     .offline_timeout_ms = 50U
-    };
+    };//电机1参数配置
     IM6014_Drv_Init(&motor_0, &cfg_0);
     IM6014_Drv_Init(&motor_1, &cfg_1);
     IM6014_Bus_Init(&bus,&s_rs485_bus);
@@ -39,9 +37,9 @@ void Task_Sched_Init(void)
     IM6014_Bus_Add_Motor(&bus, &motor_1);
 
     //HAL_Delay(100);
-    HAL_TIM_Base_Start_IT(&htim6);
+    HAL_TIM_Base_Start_IT(&htim6);//开启定时器
 }
-
+/*任务调度*/
 void Task_Sched_Run(void)
 {
     if(s_flag_1ms)
@@ -61,7 +59,7 @@ void Task_Sched_Run(void)
         }
         //IM6014_Drv_Get_Fbk(&motor_1, &fbk_1);
 
-        IM6014_Bus_Start_Cycle(&bus);
+        IM6014_Bus_Start_Cycle(&bus);/*开始从第一个电机发送预设的数据*/
     }
-    IM6014_Bus_Process(&bus);
+    IM6014_Bus_Process(&bus);/*在总线层上轮询状态并执行相应状态的程序*/
 }
