@@ -3,13 +3,12 @@
 
 #include "usart.h"
 #include "tim.h"
-#include "im6014_bus.h"
-#include "im6014_drv.h"
-#include "stdbool.h"
+#include "im6014.h"
+
 
 void Task_Sched_1ms(void);
 void Task_Sched_Init(void);
 void Task_Sched_Run(void);
 
 
-#endif
+#endif/*TASK_SCHED_H*/
