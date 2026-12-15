@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "crc.h"
 #include "dma.h"
 #include "tim.h"
 #include "usart.h"
@@ -97,6 +98,7 @@ int main(void)
   MX_DMA_Init();
   MX_USART2_UART_Init();
   MX_TIM6_Init();
+  MX_CRC_Init();
   /* USER CODE BEGIN 2 */
   Task_Sched_Init();
   /* USER CODE END 2 */
@@ -107,6 +109,7 @@ int main(void)
   {
     Task_Sched_Run();
     /* USER CODE END WHILE */
+
     /* USER CODE BEGIN 3 */
   }
   /* USER CODE END 3 */
@@ -172,12 +175,12 @@ void SystemClock_Config(void)
 
 /* USER CODE BEGIN 4 */
  void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
- {
-  if(htim==&htim6)
-  {
-    Task_Sched_1ms();
-  }
- }
+{
+    if (htim == &htim6)
+    {
+        Task_Sched_1ms();
+    }
+}
 /* USER CODE END 4 */
 
 /**
