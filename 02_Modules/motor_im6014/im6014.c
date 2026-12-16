@@ -90,8 +90,12 @@ static uint32_t Calc_Crc32(const uint8_t *data, uint8_t word_cnt)
     /* 拷贝到 4 字节对齐的局部数组（反馈帧跳过 2 字节帧头，原始地址未 4 字节对齐） */
     memcpy(buf, data, (size_t)word_cnt * 4U);
 
-    /* Words 模式下第 3 个参数传的是 32 位字的个数 */
-    return HAL_CRC_Calculate(&hcrc, buf, word_cnt);
+    /*关中断临界区，防止在进行发送校验时与错误接收时CRC校验的冲突，导致 CRC 计算错误*/
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    uint32_t crc = HAL_CRC_Calculate(&hcrc, buf, word_cnt);
+    __set_PRIMASK(primask);
+    return crc;
 }
 
 
