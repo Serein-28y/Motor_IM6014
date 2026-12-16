@@ -122,7 +122,7 @@ typedef struct
 } IM6014_Instance;
 
 
-void IM6014_Start_Send(void);
+void IM6014_Start_Send(void);//从第0台电机开始发送
 void IM6014_Poll_Send(void);//主程序推进发送，上一个电机接收完成接着发送下一个
 void IM6014_Rx_Callback(UART_HandleTypeDef *huart, uint16_t size);//接收中断回调函数，接收完反馈帧置标志位给下一个电机
 
