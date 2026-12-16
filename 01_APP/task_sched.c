@@ -1,6 +1,6 @@
 #include "task_sched.h"
 
-static volatile bool s_flag_1ms = false;
+static volatile bool s_flag_1ms = false;//定义1ms标志
 
 IM6014_Instance motor_0 = {
     .id      = 0U,     // 电机 ID 0
@@ -41,6 +41,7 @@ void Task_Sched_Init(void)
     //HAL_Delay(100);
     HAL_TIM_Base_Start_IT(&htim6);//开启定时器
 }
+
 /*任务调度*/
 void Task_Sched_Run(void)
 {
@@ -57,8 +58,9 @@ void Task_Sched_Run(void)
         //IM6014_Get_Fbk(&motor_1,&fbk_1);
     }
    
-    IM6014_Poll_Send();//主程序推进发送，上一个电机接收完成接着发送下一个
+    IM6014_Poll_Send();//主程序推进发送，上一个电机接收反馈完成后置标志位，判断标志位后发送下一个电机
 }
+
 
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
